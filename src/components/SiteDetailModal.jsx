@@ -1,15 +1,33 @@
-import { useEffect } from 'react';
-import { Bookmark, Check, ExternalLink, X } from 'lucide-react';
-import { CATEGORY_MAP } from '../data/jobAtlasData.js';
+import { useEffect, useRef } from 'react';
+import { ArrowUpRight, Bookmark, Check, Copy, X } from 'lucide-react';
+import { CATEGORY_MAP, TAG_LABELS } from '../data/jobAtlasData.js';
 
-export function SiteDetailModal({ site, isPinned, onTogglePin, onClose }) {
+export function SiteDetailModal({
+  site,
+  isSaved,
+  onToggleSave,
+  onCopyUrl,
+  onClose,
+}) {
+  const closeBtnRef = useRef(null);
+
   useEffect(() => {
     if (!site) return undefined;
+    const prevFocus = document.activeElement;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const timer = setTimeout(() => closeBtnRef.current?.focus(), 20);
+
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+      prevFocus?.focus?.();
+    };
   }, [site, onClose]);
 
   if (!site) return null;
@@ -17,82 +35,96 @@ export function SiteDetailModal({ site, isPinned, onTogglePin, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-obsidian/70 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[2px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="site-detail-title"
     >
       <div
-        className="glass-panel relative w-full max-w-lg rounded-2xl p-6 sm:p-8"
+        className="relative w-full max-w-lg rounded-lg border border-rule bg-paper p-6 shadow-2xl sm:p-7"
         onClick={(e) => e.stopPropagation()}
-        data-lenis-prevent
       >
         <button
+          ref={closeBtnRef}
           type="button"
           onClick={onClose}
-          aria-label="Close portal details"
-          className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-alabaster/15 text-sageMuted transition-colors hover:border-brass/50 hover:text-alabaster"
+          aria-label="Close site details"
+          className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-md text-inkMuted transition-colors hover:bg-surfaceAlt hover:text-ink"
         >
           <X className="h-4 w-4" />
         </button>
 
-        <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-brass">
-          Portal {String(site.id).padStart(2, '0')} / 50 · {category?.shortTitle}
+        <div className="flex items-center gap-2 text-xs font-medium text-inkMuted">
+          <span
+            aria-hidden="true"
+            className="h-2 w-2 rounded-full"
+            style={{ backgroundColor: category?.color || '#164230' }}
+          />
+          <span>{category?.title}</span>
         </div>
 
         <h3
           id="site-detail-title"
-          className="mt-2 pr-8 font-display text-4xl font-medium text-alabaster"
+          className="mt-2 pr-8 font-serif text-3xl font-medium text-ink"
         >
           {site.name}
         </h3>
 
-        <p className="mt-1 font-mono text-xs text-emeraldGlow">{site.domain}</p>
+        <p className="mt-1 font-mono text-xs text-inkMuted">{site.domain}</p>
 
-        <p className="mt-5 text-[15px] leading-relaxed text-alabaster/85">
+        <p className="mt-4 text-[15px] leading-relaxed text-inkSecondary">
           {site.description}
         </p>
 
-        <div className="mt-5 flex flex-wrap gap-1.5">
+        <div className="mt-4 flex flex-wrap gap-2">
           {site.tags.map((tag) => (
             <span
               key={tag}
-              className="rounded-full border border-alabaster/15 bg-alabaster/[0.04] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-sageMuted"
+              className="rounded bg-surfaceAlt px-2 py-0.5 text-xs font-medium text-inkSecondary"
             >
-              {tag.replace(/-/g, ' ')}
+              {TAG_LABELS[tag] || tag.replace(/-/g, ' ')}
             </span>
           ))}
         </div>
 
-        <div className="mt-6 rounded-xl border border-emeraldGlow/20 bg-forest/20 p-3.5 text-xs leading-relaxed text-sageMuted">
-          <strong className="font-medium text-alabaster">Search tip:</strong> Set a job alert
-          using your German job title plus <span className="font-mono text-brass">Deutschland</span>{' '}
-          or your target city, and read English ads through to the end for German requirements.
-        </div>
+        <p className="mt-5 border-l-2 border-forest pl-3 text-xs leading-relaxed text-inkSecondary">
+          Set a job alert using your German job title plus Deutschland or your target city.
+          Read English ads through to the end—many ask for German near the bottom.
+        </p>
 
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-6 flex flex-wrap gap-2.5">
           <a
             href={site.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-forest px-5 py-2.5 text-sm font-medium text-alabaster ring-1 ring-emeraldGlow/50 transition-colors hover:bg-emerald-800"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-forest px-4 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-forestHover"
           >
-            <span>Open Website</span>
-            <ExternalLink className="h-4 w-4 text-brass" />
+            <span>Open website</span>
+            <ArrowUpRight className="h-4 w-4" />
           </a>
 
           <button
             type="button"
-            onClick={() => onTogglePin(site.id)}
-            className={`inline-flex items-center justify-center gap-2 rounded-full border px-5 py-2.5 text-sm font-medium transition-colors ${
-              isPinned
-                ? 'border-brass/70 bg-brass/20 text-brass'
-                : 'border-alabaster/20 text-alabaster hover:border-brass/60 hover:text-brass'
+            onClick={() => onCopyUrl(site)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-ruleStrong bg-surface px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-forest hover:text-forest"
+          >
+            <Copy className="h-4 w-4" />
+            <span>Copy URL</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleSave(site.id)}
+            aria-pressed={isSaved}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-4 py-2.5 text-sm font-medium transition-colors ${
+              isSaved
+                ? 'border-forest bg-forestTint text-forest hover:bg-forest/15'
+                : 'border-ruleStrong bg-surface text-ink hover:border-forest hover:text-forest'
             }`}
           >
-            {isPinned ? <Check className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-            <span>{isPinned ? 'In My Stack' : 'Pin to Stack'}</span>
+            {isSaved ? <Check className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+            <span>{isSaved ? 'Saved' : 'Save'}</span>
           </button>
         </div>
       </div>

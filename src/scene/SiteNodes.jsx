@@ -4,49 +4,89 @@ import * as THREE from 'three';
 import { CATEGORY_MAP, JOB_WEBSITES } from '../data/jobAtlasData.js';
 import { SITE_POSITIONS } from './layoutCoords.js';
 
-function SingleSiteNode({
+function PortalNode({
   site,
   position,
-  isPinned,
+  isSaved,
+  isMatch,
   isHovered,
   onHover,
-  onLeave,
   onSelect,
-  gemGeom,
+  sphereGeom,
   haloGeom,
   reducedMotion,
 }) {
   const groupRef = useRef(null);
   const meshRef = useRef(null);
   const haloRef = useRef(null);
-  const cat = CATEGORY_MAP[site.categoryId];
 
-  const baseColor = useMemo(() => {
-    if (isPinned) return '#f3d38b';
-    return cat?.accent || '#38a173';
-  }, [isPinned, cat]);
+  const color = CATEGORY_MAP[site.categoryId]?.color || '#164230';
 
-  const phase = useMemo(() => site.id * 0.71, [site.id]);
+  const nodeMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.36,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 1,
+      }),
+    [color]
+  );
+
+  const haloMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#164230',
+        transparent: true,
+        opacity: 0.9,
+      }),
+    []
+  );
+
+  useEffect(() => {
+    nodeMat.color.set(isMatch || isSaved || isHovered ? color : '#B8B3A7');
+    nodeMat.opacity = isMatch || isSaved || isHovered ? 1 : 0.42;
+    nodeMat.needsUpdate = true;
+  }, [nodeMat, color, isMatch, isSaved, isHovered]);
+
+  useEffect(() => {
+    // Update halo immediately so reduced-motion users see accurate saved/hovered state.
+    if (haloRef.current) {
+      haloRef.current.visible = isSaved || isHovered;
+      haloRef.current.scale.setScalar(isHovered ? 1.35 : 1.05);
+    }
+    haloMat.color.set(isHovered ? '#161B18' : '#164230');
+  }, [isSaved, isHovered, haloMat]);
+
+  useEffect(() => {
+    return () => {
+      nodeMat.dispose();
+      haloMat.dispose();
+    };
+  }, [nodeMat, haloMat]);
 
   useFrame(({ clock }, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
-    const t = clock.elapsedTime;
-    const targetScale = isHovered ? 1.75 : isPinned ? 1.38 : site.isCore ? 1.08 : 0.94;
+    const targetScale = isHovered
+      ? 1.5
+      : isSaved
+        ? 1.24
+        : !isMatch
+          ? 0.72
+          : site.isCore
+            ? 1.08
+            : 0.96;
+
     if (meshRef.current) {
-      const s = THREE.MathUtils.lerp(meshRef.current.scale.x, targetScale, 1 - Math.exp(-delta * 10));
-      meshRef.current.scale.setScalar(s);
-      if (!reducedMotion) {
-        meshRef.current.rotation.y = t * 0.55 + phase;
-        meshRef.current.rotation.x = Math.sin(t * 0.35 + phase) * 0.25;
-      }
+      const rate = reducedMotion ? 1 : 1 - Math.exp(-delta * 10);
+      const nextScale = THREE.MathUtils.lerp(meshRef.current.scale.x, targetScale, rate);
+      meshRef.current.scale.setScalar(nextScale);
     }
-    if (groupRef.current && !reducedMotion) {
-      groupRef.current.position.y = position[1] + Math.sin(t * 0.95 + phase) * 0.09;
-    }
-    if (haloRef.current && !reducedMotion) {
-      haloRef.current.rotation.z = -t * 0.8 + phase;
-      const pulse = 1 + Math.sin(t * 2.2 + phase) * 0.14;
-      haloRef.current.scale.setScalar(isHovered ? 1.45 : isPinned ? 1.25 * pulse : 0);
+
+    if (groupRef.current) {
+      const floatY = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 0.9 + site.id * 0.6) * 0.045;
+      groupRef.current.position.y = position[1] + floatY + (isSaved ? 0.14 : 0);
     }
   });
 
@@ -54,57 +94,52 @@ function SingleSiteNode({
     <group ref={groupRef} position={position}>
       <mesh
         ref={meshRef}
-        geometry={gemGeom}
+        geometry={sphereGeom}
+        material={nodeMat}
         onPointerOver={(e) => {
           e.stopPropagation();
+          document.body.style.cursor = 'pointer';
           onHover(site);
         }}
         onPointerOut={(e) => {
           e.stopPropagation();
-          onLeave(site);
+          document.body.style.cursor = '';
+          onHover(null);
         }}
         onClick={(e) => {
           e.stopPropagation();
           onSelect(site);
         }}
-      >
-        <meshPhysicalMaterial
-          color={baseColor}
-          emissive={baseColor}
-          emissiveIntensity={isHovered ? 1.1 : isPinned ? 0.72 : 0.28}
-          metalness={isPinned ? 0.85 : 0.42}
-          roughness={isPinned ? 0.18 : 0.22}
-          clearcoat={1}
-          envMapIntensity={1.5}
-        />
-      </mesh>
-      <mesh ref={haloRef} geometry={haloGeom}>
-        <meshBasicMaterial
-          color={isPinned ? '#f3d38b' : '#38d99a'}
-          transparent
-          opacity={isHovered || isPinned ? 0.85 : 0}
-        />
-      </mesh>
+      />
+      <mesh
+        ref={haloRef}
+        geometry={haloGeom}
+        material={haloMat}
+        rotation={[Math.PI / 2, 0, 0]}
+        visible={false}
+      />
     </group>
   );
 }
 
 export function SiteNodes({
-  pinnedIds,
+  matchedIds,
+  savedIds,
   hoveredSiteId,
   onHoverSite,
   onSelectSite,
   reducedMotion,
 }) {
-  const gemGeom = useMemo(() => new THREE.OctahedronGeometry(0.18, 0), []);
-  const haloGeom = useMemo(() => new THREE.TorusGeometry(0.28, 0.014, 8, 32), []);
+  const sphereGeom = useMemo(() => new THREE.SphereGeometry(0.23, 24, 24), []);
+  const haloGeom = useMemo(() => new THREE.TorusGeometry(0.35, 0.025, 10, 32), []);
 
   useEffect(() => {
     return () => {
-      gemGeom.dispose();
+      sphereGeom.dispose();
       haloGeom.dispose();
+      document.body.style.cursor = '';
     };
-  }, [gemGeom, haloGeom]);
+  }, [sphereGeom, haloGeom]);
 
   return (
     <group>
@@ -112,16 +147,16 @@ export function SiteNodes({
         const position = SITE_POSITIONS[site.id];
         if (!position) return null;
         return (
-          <SingleSiteNode
+          <PortalNode
             key={site.id}
             site={site}
             position={position}
-            isPinned={pinnedIds.includes(site.id)}
+            isSaved={savedIds.includes(site.id)}
+            isMatch={matchedIds.has(site.id)}
             isHovered={hoveredSiteId === site.id}
-            onHover={(s) => onHoverSite(s)}
-            onLeave={() => onHoverSite(null)}
-            onSelect={(s) => onSelectSite(s)}
-            gemGeom={gemGeom}
+            onHover={onHoverSite}
+            onSelect={onSelectSite}
+            sphereGeom={sphereGeom}
             haloGeom={haloGeom}
             reducedMotion={reducedMotion}
           />

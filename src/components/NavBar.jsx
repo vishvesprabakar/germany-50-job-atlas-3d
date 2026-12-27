@@ -1,124 +1,107 @@
-import { Download, Layers, Volume2, VolumeX } from 'lucide-react';
-import { CHAPTERS, downloadPortalsCsv } from '../data/jobAtlasData.js';
+import { Bookmark } from 'lucide-react';
 
 export function NavBar({
-  activeChapter,
-  onJumpChapter,
-  pinnedCount,
-  onOpenStack,
-  audioEnabled,
-  onToggleAudio,
+  viewMode,
+  onChangeView,
+  savedCount,
+  onOpenShortlist,
+  shortlistBtnRef,
 }) {
-  const stackOptimal = pinnedCount >= 3 && pinnedCount <= 5;
-  const stackOver = pinnedCount > 5;
+  const overLimit = savedCount > 5;
+  const inRange = savedCount >= 3 && savedCount <= 5;
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center justify-between px-4 pb-8 pt-4 md:px-8 md:pt-5">
-      {/* Subtle top scrim so scrolled cards don't distract between floating pills */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-24 bg-gradient-to-b from-obsidian/95 via-obsidian/70 to-transparent"
-      />
-      {/* Brandless Emblem */}
-      <button
-        type="button"
-        onClick={() => onJumpChapter(0)}
-        data-cursor="HOME"
-        className="glass-panel-subtle pointer-events-auto group flex items-center gap-3 rounded-full px-3.5 py-2 transition-colors hover:border-brass/40"
-      >
-        <span className="flex h-7 w-7 items-center justify-center border border-brass/65 bg-forest/25">
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
-            <path d="M12 2L20 12L12 22L4 12L12 2Z" stroke="#38a173" strokeWidth="1.6" />
-            <path d="M12 7L16 12L12 17L8 12L12 7Z" fill="#d8b878" />
-          </svg>
-        </span>
-        <span className="hidden font-mono text-[11px] uppercase tracking-[0.2em] text-alabaster/90 sm:inline">
-          Germany Atlas
-        </span>
-      </button>
-
-      {/* Center Chapter Jump Links (Desktop) */}
-      <nav
-        aria-label="Atlas chapters"
-        className="glass-panel-subtle pointer-events-auto hidden items-center gap-1 rounded-full px-2 py-1.5 lg:flex"
-      >
-        {CHAPTERS.map((ch) => {
-          const isActive = ch.id === activeChapter;
-          return (
-            <button
-              key={ch.id}
-              type="button"
-              onClick={() => onJumpChapter(ch.id)}
-              data-cursor={`0${ch.id}`}
-              className={`rounded-full px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] transition-all ${
-                isActive
-                  ? 'bg-forest/70 text-alabaster ring-1 ring-emeraldGlow/45'
-                  : 'text-sageMuted hover:text-alabaster'
-              }`}
-            >
-              <span className={isActive ? 'text-brass' : 'opacity-50'}>0{ch.id}</span>{' '}
-              {ch.navLabel}
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Right Utility Controls */}
-      <div className="pointer-events-auto flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onOpenStack}
-          data-cursor="INDEX"
-          className={`glass-panel-subtle flex items-center gap-2 rounded-full px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.15em] transition-all hover:border-brass/60 ${
-            stackOver
-              ? 'border-amber-400/60 text-amber-200'
-              : stackOptimal
-                ? 'border-emeraldGlow/55 text-alabaster'
-                : 'text-alabaster/90'
-          }`}
-          aria-label="Open full 50-site index and personal stack"
+    <header className="sticky top-0 z-40 border-b border-rule bg-paper/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        {/* Minimal emblem + product title */}
+        <a
+          href="#top"
+          onClick={(e) => {
+            e.preventDefault();
+            onChangeView('list');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="flex shrink-0 items-center gap-2.5 text-ink hover:text-forest"
         >
-          <Layers className="h-3.5 w-3.5 text-brass" />
-          <span className="hidden sm:inline">My Stack</span>
           <span
-            className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-              stackOver
-                ? 'bg-amber-500/25 text-amber-200'
-                : stackOptimal
-                  ? 'bg-emeraldGlow/25 text-emerald-200'
-                  : 'bg-alabaster/10 text-brass'
+            aria-hidden="true"
+            className="flex h-7 w-7 items-center justify-center rounded-md bg-forest"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
+              <path d="M12 3L20 12L12 21L4 12L12 3Z" stroke="#F6F5F0" strokeWidth="1.8" />
+              <circle cx="12" cy="12" r="2.2" fill="#F6F5F0" />
+            </svg>
+          </span>
+          <span className="text-sm font-semibold tracking-tight">
+            Germany Job Directory
+          </span>
+        </a>
+
+        {/* Clean single-row navigation */}
+        <nav aria-label="Primary" className="flex items-center gap-1 sm:gap-5">
+          <button
+            type="button"
+            onClick={() => {
+              onChangeView('list');
+              const el = document.getElementById('directory');
+              if (el) el.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className={`hidden px-1 py-1 text-sm transition-colors sm:inline-block ${
+              viewMode === 'list'
+                ? 'font-medium text-ink underline decoration-forest decoration-2 underline-offset-[18px]'
+                : 'text-inkSecondary hover:text-ink'
             }`}
           >
-            {pinnedCount}/5
-          </span>
-        </button>
+            Directory
+          </button>
 
-        <button
-          type="button"
-          onClick={() => downloadPortalsCsv()}
-          data-cursor="CSV"
-          className="glass-panel-subtle flex h-9 w-9 items-center justify-center rounded-full text-alabaster/85 transition-colors hover:border-brass/60 hover:text-brass"
-          title="Download 50 Websites CSV"
-          aria-label="Download 50 Websites CSV"
-        >
-          <Download className="h-3.5 w-3.5" />
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              onChangeView('map');
+              const el = document.getElementById('directory');
+              if (el) el.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className={`hidden px-1 py-1 text-sm transition-colors sm:inline-block ${
+              viewMode === 'map'
+                ? 'font-medium text-ink underline decoration-forest decoration-2 underline-offset-[18px]'
+                : 'text-inkSecondary hover:text-ink'
+            }`}
+          >
+            3D Map
+          </button>
 
-        <button
-          type="button"
-          onClick={onToggleAudio}
-          data-cursor={audioEnabled ? 'MUTE' : 'SOUND'}
-          className="glass-panel-subtle flex h-9 w-9 items-center justify-center rounded-full text-alabaster/85 transition-colors hover:border-brass/60 hover:text-brass"
-          title={audioEnabled ? 'Mute ambient sound' : 'Enable ambient sound'}
-          aria-label={audioEnabled ? 'Mute ambient sound' : 'Enable ambient sound'}
-          aria-pressed={audioEnabled}
-        >
-          {audioEnabled ? (
-            <Volume2 className="h-3.5 w-3.5 text-emeraldGlow" />
-          ) : (
-            <VolumeX className="h-3.5 w-3.5" />
-          )}
-        </button>
+          <a
+            href="#how-to-use"
+            className="hidden px-1 py-1 text-sm text-inkSecondary transition-colors hover:text-ink md:inline-block"
+          >
+            How to use
+          </a>
+
+          <button
+            ref={shortlistBtnRef}
+            type="button"
+            onClick={onOpenShortlist}
+            aria-label={`Open shortlist (${savedCount} of 5 recommended sites saved)`}
+            className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
+              overLimit
+                ? 'border-warnBorder bg-warnBg text-warnText hover:bg-amber-200/70'
+                : inRange
+                  ? 'border-forest bg-forest text-paper hover:bg-forestHover'
+                  : 'border-ruleStrong bg-surface text-ink hover:border-forest hover:text-forest'
+            }`}
+          >
+            <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Shortlist</span>
+            <span
+              className={`font-mono text-xs ${
+                inRange ? 'text-paper/90' : overLimit ? 'text-warnText' : 'text-inkMuted'
+              }`}
+            >
+              {savedCount}/5
+            </span>
+          </button>
+        </nav>
       </div>
     </header>
   );

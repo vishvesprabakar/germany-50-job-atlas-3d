@@ -1,289 +1,492 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from 'lenis';
-import { ChapterHUD } from './components/ChapterHUD.jsx';
-import { MagneticCursor } from './components/MagneticCursor.jsx';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bookmark, LayoutList, Orbit, Search, X } from 'lucide-react';
+import { DirectoryList } from './components/DirectoryList.jsx';
+import { GuideSection } from './components/GuideSection.jsx';
 import { NavBar } from './components/NavBar.jsx';
-import { Preloader } from './components/Preloader.jsx';
 import { SceneErrorBoundary } from './components/SceneErrorBoundary.jsx';
+import { ShortlistDrawer } from './components/ShortlistDrawer.jsx';
 import { SiteDetailModal } from './components/SiteDetailModal.jsx';
-import { StackModal } from './components/StackModal.jsx';
-import { CHAPTERS } from './data/jobAtlasData.js';
-import { useAudioEngine } from './hooks/useAudioEngine.js';
-import { useMediaQuery } from './hooks/useMediaQuery.js';
+import { Toast } from './components/Toast.jsx';
+import {
+  CATEGORIES,
+  CATEGORY_MAP,
+  DOCUMENT_META,
+  FILTER_TAGS,
+  JOB_WEBSITES,
+  STARTER_PRESETS,
+  VALID_SITE_IDS,
+} from './data/jobAtlasData.js';
 import { useReducedMotion } from './hooks/useReducedMotion.js';
-import { AtlasScene } from './scene/AtlasScene.jsx';
+import { copyText } from './utils/clipboard.js';
 
-gsap.registerPlugin(ScrollTrigger);
+// Lazy-load Three.js / R3F only when the user switches to the 3D Map view.
+const AtlasScene = lazy(() => import('./scene/AtlasScene.jsx'));
 
 const STORAGE_KEY = 'germany-job-atlas-stack-v1';
 
+function loadSavedIds() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    // Keep only unique valid numeric portal IDs
+    return [...new Set(parsed.filter((id) => VALID_SITE_IDS.has(id)))];
+  } catch {
+    return [];
+  }
+}
+
 export default function App() {
-  const isMobile = useMediaQuery('(max-width: 767px)');
-  const isCoarse = useMediaQuery('(pointer: coarse)');
   const reducedMotion = useReducedMotion();
+  const searchInputRef = useRef(null);
+  const shortlistBtnRef = useRef(null);
+  const toastTimerRef = useRef(null);
 
-  const [sceneReady, setSceneReady] = useState(false);
-  const [preloaderDone, setPreloaderDone] = useState(false);
-  const [activeChapter, setActiveChapter] = useState(0);
-  const [hoveredSite, setHoveredSite] = useState(null);
-  const [selectedSite, setSelectedSite] = useState(null);
-  const [stackModalOpen, setStackModalOpen] = useState(false);
+  const [savedIds, setSavedIds] = useState(loadSavedIds);
+  const [viewMode, setViewMode] = useState('list');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [activeTags, setActiveTags] = useState([]);
+  const [savedOnly, setSavedOnly] = useState(false);
 
-  const [pinnedIds, setPinnedIds] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      return Array.isArray(saved) ? saved : [1, 3, 6];
-    } catch {
-      return [1, 3, 6];
-    }
-  });
-
-  const scrollProgressRef = useRef(0);
-  const lenisRef = useRef(null);
-  const { enabled: audioEnabled, toggle: toggleAudio, playTick } = useAudioEngine(activeChapter);
+  const [shortlistOpen, setShortlistOpen] = useState(false);
+  const [inspectedSite, setInspectedSite] = useState(null);
+  const [copiedSiteId, setCopiedSiteId] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [activePresetId, setActivePresetId] = useState(null);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(pinnedIds));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(savedIds));
     } catch {
-      // Ignore private browsing storage quota errors
+      // Ignore storage quota or private-mode errors gracefully
     }
-  }, [pinnedIds]);
+  }, [savedIds]);
 
-  // Safety fallback in case WebGL takes long or is blocked on headless devices
-  useEffect(() => {
-    const timer = setTimeout(() => setSceneReady(true), 1200);
-    return () => clearTimeout(timer);
+  const showToast = useCallback((message, tone = 'default', actionLabel, onAction) => {
+    clearTimeout(toastTimerRef.current);
+    setToast({ message, tone, actionLabel, onAction });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, actionLabel ? 5000 : 2600);
   }, []);
 
-  // Inertial Lenis scroll synced cleanly with GSAP ScrollTrigger
-  useEffect(() => {
-    const maxScrollUpdate = () => {
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      scrollProgressRef.current = docHeight > 0 ? window.scrollY / docHeight : 0;
-    };
+  useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
-    const stMain = ScrollTrigger.create({
-      start: 0,
-      end: 'max',
-      onUpdate: (self) => {
-        scrollProgressRef.current = self.progress;
-      },
+  // Press "/" to focus the search input cleanly
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const filteredSites = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return JOB_WEBSITES.filter((site) => {
+      if (selectedCategory !== 'all' && site.categoryId !== selectedCategory) return false;
+      if (savedOnly && !savedIds.includes(site.id)) return false;
+      if (activeTags.length > 0 && !activeTags.every((t) => site.tags.includes(t))) {
+        return false;
+      }
+      if (!q) return true;
+      const catTitle = CATEGORY_MAP[site.categoryId]?.title?.toLowerCase() || '';
+      return (
+        site.name.toLowerCase().includes(q) ||
+        site.domain.toLowerCase().includes(q) ||
+        site.description.toLowerCase().includes(q) ||
+        catTitle.includes(q) ||
+        site.tags.some((t) => t.replace(/-/g, ' ').includes(q))
+      );
     });
+  }, [searchQuery, selectedCategory, activeTags, savedOnly, savedIds]);
 
-    const sectionTriggers = CHAPTERS.map((ch) => {
-      const el = document.getElementById(`chapter-${ch.id}`);
-      if (!el) return null;
-      return ScrollTrigger.create({
-        trigger: el,
-        start: 'top 52%',
-        end: 'bottom 48%',
-        onEnter: () => setActiveChapter(ch.id),
-        onEnterBack: () => setActiveChapter(ch.id),
-      });
-    }).filter(Boolean);
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    selectedCategory !== 'all' ||
+    activeTags.length > 0 ||
+    savedOnly;
 
-    let lenis = null;
-    let rafCallback = null;
+  const handleClearFilters = useCallback(() => {
+    setSearchQuery('');
+    setSelectedCategory('all');
+    setActiveTags([]);
+    setSavedOnly(false);
+    setActivePresetId(null);
+  }, []);
 
-    if (!reducedMotion) {
-      lenis = new Lenis({
-        duration: 1.25,
-        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        smoothWheel: true,
-        touchMultiplier: 1.6,
-      });
-      lenisRef.current = lenis;
-      lenis.on('scroll', ScrollTrigger.update);
+  const handleToggleTag = useCallback((tagId) => {
+    setActiveTags((prev) =>
+      prev.includes(tagId) ? prev.filter((t) => t !== tagId) : [...prev, tagId]
+    );
+  }, []);
 
-      rafCallback = (time) => lenis.raf(time * 1000);
-      gsap.ticker.add(rafCallback);
-      gsap.ticker.lagSmoothing(0);
-    } else {
-      window.addEventListener('scroll', maxScrollUpdate, { passive: true });
-    }
-
-    maxScrollUpdate();
-
-    return () => {
-      stMain.kill();
-      sectionTriggers.forEach((t) => t.kill());
-      if (lenis) {
-        if (rafCallback) gsap.ticker.remove(rafCallback);
-        lenis.destroy();
-        lenisRef.current = null;
-      } else {
-        window.removeEventListener('scroll', maxScrollUpdate);
-      }
-    };
-  }, [reducedMotion]);
-
-  // Pause background smooth scroll when a modal is open
-  useEffect(() => {
-    const anyModal = Boolean(selectedSite) || stackModalOpen;
-    if (lenisRef.current) {
-      if (anyModal) lenisRef.current.stop();
-      else lenisRef.current.start();
-    }
-    document.body.style.overflow = anyModal ? 'hidden' : '';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [selectedSite, stackModalOpen]);
-
-  const handleJumpChapter = useCallback(
+  const handleToggleSave = useCallback(
     (id) => {
-      playTick(540 + id * 45, 0.03);
-      const el = document.getElementById(`chapter-${id}`);
-      if (!el) return;
-      if (lenisRef.current) {
-        lenisRef.current.scrollTo(el, { offset: 0, duration: 1.35 });
-      } else {
-        el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
-      }
-    },
-    [playTick, reducedMotion]
-  );
-
-  const handleTogglePin = useCallback(
-    (id) => {
-      setPinnedIds((prev) => {
-        const exists = prev.includes(id);
-        playTick(exists ? 420 : 780, 0.035);
-        return exists ? prev.filter((item) => item !== id) : [...prev, id];
+      const site = JOB_WEBSITES.find((s) => s.id === id);
+      if (!site) return;
+      setSavedIds((prev) => {
+        if (prev.includes(id)) {
+          showToast(`Removed ${site.name} from shortlist.`);
+          return prev.filter((item) => item !== id);
+        }
+        const next = [...prev, id];
+        if (next.length > 5) {
+          showToast(
+            `Saved ${site.name} (${next.length}/5). Try keeping it to 3–5 sites.`,
+            'error'
+          );
+        } else {
+          showToast(`Saved ${site.name} (${next.length}/5).`);
+        }
+        return next;
       });
     },
-    [playTick]
+    [showToast]
   );
 
-  const handleHoverSite = useCallback(
-    (site) => {
-      setHoveredSite(site);
-      if (site) playTick(920, 0.015);
+  const handleLoadPreset = useCallback(
+    (preset) => {
+      setSavedIds(preset.siteIds);
+      setActivePresetId(preset.id);
+      showToast(`Loaded “${preset.label}” shortlist (${preset.siteIds.length} sites).`);
     },
-    [playTick]
+    [showToast]
   );
 
-  const handleSelectSite = useCallback(
-    (site) => {
-      playTick(680, 0.035);
-      setSelectedSite(site);
+  const handleClearAllSaved = useCallback(() => {
+    const previous = [...savedIds];
+    setSavedIds([]);
+    showToast('Shortlist cleared.', 'default', 'Undo', () => setSavedIds(previous));
+  }, [savedIds, showToast]);
+
+  const handleCopyPlain = useCallback(
+    async (text, successMsg) => {
+      const ok = await copyText(text);
+      if (ok) {
+        showToast(successMsg);
+      } else {
+        showToast('Could not copy automatically. Please copy manually.', 'error');
+      }
+      return ok;
     },
-    [playTick]
+    [showToast]
   );
 
-  const handleSceneReady = useCallback(() => setSceneReady(true), []);
-  const handlePreloaderDone = useCallback(() => setPreloaderDone(true), []);
+  const handleCopyUrl = useCallback(
+    async (site) => {
+      const ok = await handleCopyPlain(site.url, `Copied link for ${site.name}.`);
+      if (ok) {
+        setCopiedSiteId(site.id);
+        setTimeout(() => setCopiedSiteId((curr) => (curr === site.id ? null : curr)), 1800);
+      }
+    },
+    [handleCopyPlain]
+  );
 
-  const currentChapterObj = CHAPTERS[activeChapter] || CHAPTERS[0];
+  const handleCopyChecklist = useCallback(
+    async (sites) => {
+      const lines = [
+        `My Germany job board shortlist (${sites.length} sites)`,
+        '',
+        ...sites.map(
+          (s, i) => `${i + 1}. ${s.name} — ${s.url}\n   ${s.description}`
+        ),
+        '',
+        'Tip: set a job alert using your German job title + Deutschland or your city, and read every ad to the end.',
+      ];
+      return handleCopyPlain(lines.join('\n'), `Copied ${sites.length}-site checklist.`);
+    },
+    [handleCopyPlain]
+  );
+
+  const activePreset = STARTER_PRESETS.find((p) => p.id === activePresetId);
 
   return (
-    <div className="relative min-h-screen bg-obsidian text-alabaster">
-      {!preloaderDone && (
-        <Preloader
-          ready={sceneReady}
-          reducedMotion={reducedMotion}
-          onDone={handlePreloaderDone}
-        />
-      )}
-
-      {/* Fixed Real-Time 3D World */}
-      <SceneErrorBoundary>
-        <div className="fixed inset-0 z-0">
-          <AtlasScene
-            scrollProgressRef={scrollProgressRef}
-            isMobile={isMobile}
-            reducedMotion={reducedMotion}
-            pinnedIds={pinnedIds}
-            hoveredSiteId={hoveredSite?.id ?? null}
-            onHoverSite={handleHoverSite}
-            onSelectSite={handleSelectSite}
-            onReady={handleSceneReady}
-          />
-        </div>
-      </SceneErrorBoundary>
-
-      <div className="scene-vignette" aria-hidden="true" />
-      <div className="film-grain" aria-hidden="true" />
-
-      <MagneticCursor reducedMotion={reducedMotion} isCoarse={isCoarse} />
-
+    <div id="top" className="min-h-screen bg-paper text-ink">
       <NavBar
-        activeChapter={activeChapter}
-        onJumpChapter={handleJumpChapter}
-        pinnedCount={pinnedIds.length}
-        onOpenStack={() => {
-          playTick(620, 0.025);
-          setStackModalOpen(true);
-        }}
-        audioEnabled={audioEnabled}
-        onToggleAudio={toggleAudio}
+        viewMode={viewMode}
+        onChangeView={setViewMode}
+        savedCount={savedIds.length}
+        onOpenShortlist={() => setShortlistOpen(true)}
+        shortlistBtnRef={shortlistBtnRef}
       />
 
-      {/* Live 3D Node Hover Readout */}
-      {hoveredSite && (
-        <div className="pointer-events-none fixed bottom-6 left-1/2 z-40 hidden -translate-x-1/2 md:block">
-          <div className="glass-panel flex items-center gap-3 rounded-full px-4 py-2 font-mono text-[11px]">
-            <span className="h-2 w-2 rounded-full bg-emeraldGlow" />
-            <span className="font-medium text-alabaster">{hoveredSite.name}</span>
-            <span className="text-sageMuted">{hoveredSite.domain}</span>
-            <span className="text-brass">· Click to inspect</span>
+      <main>
+        {/* Clean, direct intro band */}
+        <section className="mx-auto max-w-6xl px-4 pb-6 pt-10 sm:px-6 sm:pt-12 lg:px-8">
+          <div className="max-w-3xl">
+            <h1 className="font-serif text-4xl font-medium leading-[1.08] tracking-tight text-ink sm:text-5xl">
+              50 job websites for Germany.
+            </h1>
+            <p className="mt-3 text-base leading-relaxed text-inkSecondary sm:text-[17px]">
+              Don&apos;t use all 50. Pick 3 to 5: two or three general boards, and one or two
+              for your field. Search with your German job title and with the English one.
+            </p>
           </div>
-        </div>
-      )}
 
-      {/* Subtle Floating Scroll Rail Indicator (Desktop) */}
-      <aside
-        aria-label="Chapter progress"
-        className="pointer-events-none fixed right-6 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-end gap-2.5 lg:flex"
-      >
-        <span className="font-mono text-[10px] tracking-[0.2em] text-brass">
-          {currentChapterObj.index}
-        </span>
-        <div className="flex flex-col gap-2">
-          {CHAPTERS.map((ch) => (
-            <button
-              key={ch.id}
-              type="button"
-              onClick={() => handleJumpChapter(ch.id)}
-              aria-label={`Jump to chapter ${ch.index}: ${ch.navLabel}`}
-              className={`pointer-events-auto h-1.5 rounded-full transition-all duration-300 ${
-                ch.id === activeChapter
-                  ? 'w-7 bg-brass'
-                  : 'w-2.5 bg-alabaster/25 hover:bg-emeraldGlow/70'
-              }`}
-            />
-          ))}
-        </div>
-      </aside>
+          {/* Starter shortlist helper by field */}
+          <div className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-2">
+            <span className="mr-1 text-xs font-medium text-inkMuted">
+              Starter shortlists:
+            </span>
+            {STARTER_PRESETS.map((preset) => {
+              const isSelected = activePresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleLoadPreset(preset)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    isSelected
+                      ? 'border-forest bg-forest text-paper'
+                      : 'border-ruleStrong bg-surface text-inkSecondary hover:border-forest hover:text-forest'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Scrollable Semantic HTML Chapters */}
-      <ChapterHUD
-        pinnedIds={pinnedIds}
-        onTogglePin={handleTogglePin}
-        onSelectSite={handleSelectSite}
-        onHoverSite={handleHoverSite}
-        onJumpChapter={handleJumpChapter}
-        onOpenStack={() => setStackModalOpen(true)}
+          {activePreset && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-inkSecondary">
+              <span>
+                Shortlist set to <strong className="text-ink">{activePreset.summary}</strong>.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShortlistOpen(true)}
+                className="font-medium text-forest underline underline-offset-4 hover:text-forestHover"
+              >
+                Review shortlist
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Directory + sticky on-page filter controls */}
+        <section
+          id="directory"
+          aria-label="Job websites directory"
+          className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-8"
+        >
+          <div className="no-print sticky top-14 z-30 -mx-4 border-y border-rule bg-paper/95 px-4 py-3 backdrop-blur-sm sm:mx-0 sm:rounded-none sm:px-0">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+              {/* Instant Search */}
+              <div className="relative flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-inkMuted"
+                />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search sites, fields, or terms…"
+                  aria-label="Search 50 job websites"
+                  className="h-10 w-full rounded-md border border-ruleStrong bg-surface pl-9 pr-14 text-sm text-ink placeholder:text-inkMuted focus:border-forest focus:outline-none"
+                />
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-inkMuted hover:bg-surfaceAlt hover:text-ink"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <kbd
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-rule bg-surfaceAlt px-1.5 py-0.5 font-mono text-[10px] text-inkMuted sm:inline-block"
+                  >
+                    /
+                  </kbd>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {/* Category dropdown */}
+                <label className="sr-only" htmlFor="category-filter">
+                  Filter by category
+                </label>
+                <select
+                  id="category-filter"
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className="h-10 min-w-0 flex-1 rounded-md border border-ruleStrong bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none md:w-52 md:flex-none"
+                >
+                  <option value="all">All 11 categories (50)</option>
+                  {CATEGORIES.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.shortTitle}
+                    </option>
+                  ))}
+                </select>
+
+                {/* List | 3D Map toggle */}
+                <div
+                  role="group"
+                  aria-label="View mode"
+                  className="inline-flex h-10 shrink-0 rounded-md border border-ruleStrong bg-surface p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    aria-pressed={viewMode === 'list'}
+                    className={`inline-flex items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors ${
+                      viewMode === 'list'
+                        ? 'bg-forest text-paper'
+                        : 'text-inkSecondary hover:text-ink'
+                    }`}
+                  >
+                    <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>List</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('map')}
+                    aria-pressed={viewMode === 'map'}
+                    className={`inline-flex items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors ${
+                      viewMode === 'map'
+                        ? 'bg-forest text-paper'
+                        : 'text-inkSecondary hover:text-ink'
+                    }`}
+                  >
+                    <Orbit className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>3D Map</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Compact attribute filters + live count */}
+            <div className="no-scrollbar mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <button
+                type="button"
+                onClick={() => setSavedOnly((v) => !v)}
+                aria-pressed={savedOnly}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  savedOnly
+                    ? 'border-forest bg-forest text-paper'
+                    : 'border-rule bg-surface text-inkSecondary hover:border-forest hover:text-forest'
+                }`}
+              >
+                <Bookmark className="h-3 w-3" aria-hidden="true" />
+                <span>Saved ({savedIds.length})</span>
+              </button>
+
+              {FILTER_TAGS.map((tag) => {
+                const active = activeTags.includes(tag.id);
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => handleToggleTag(tag.id)}
+                    aria-pressed={active}
+                    className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      active
+                        ? 'border-forest bg-forestTint text-forest'
+                        : 'border-rule bg-surface text-inkSecondary hover:border-ruleStrong hover:text-ink'
+                    }`}
+                  >
+                    {tag.label}
+                  </button>
+                );
+              })}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="ml-1 shrink-0 px-2 py-1 text-xs font-medium text-forest underline underline-offset-4 hover:text-forestHover"
+                >
+                  Reset
+                </button>
+              )}
+
+              <span className="ml-auto shrink-0 pl-2 font-mono text-xs text-inkMuted">
+                {filteredSites.length} / 50
+              </span>
+            </div>
+          </div>
+
+          {/* Main content area */}
+          <div className="pt-2">
+            {viewMode === 'list' ? (
+              <DirectoryList
+                sites={filteredSites}
+                savedIds={savedIds}
+                copiedSiteId={copiedSiteId}
+                onToggleSave={handleToggleSave}
+                onCopyUrl={handleCopyUrl}
+                onInspectSite={setInspectedSite}
+                onClearFilters={handleClearFilters}
+                hasActiveFilters={hasActiveFilters}
+                searchQuery={searchQuery}
+              />
+            ) : (
+              <div className="py-4">
+                <SceneErrorBoundary onSwitchToList={() => setViewMode('list')}>
+                  <Suspense
+                    fallback={
+                      <div className="flex h-[520px] items-center justify-center rounded-lg border border-rule bg-surfaceAlt text-sm text-inkSecondary sm:h-[580px]">
+                        Loading interactive 3D map…
+                      </div>
+                    }
+                  >
+                    <AtlasScene
+                      matchedSites={filteredSites}
+                      savedIds={savedIds}
+                      onSelectSite={setInspectedSite}
+                      reducedMotion={reducedMotion}
+                      showLabels={!shortlistOpen && !inspectedSite}
+                    />
+                  </Suspense>
+                </SceneErrorBoundary>
+                <p className="mt-3 text-xs text-inkMuted">
+                  Note: switching to <strong>List</strong> view gives faster scanning and keyboard navigation.
+                  Checked {DOCUMENT_META.verifiedDate}.
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <GuideSection onCopyText={handleCopyPlain} />
+      </main>
+
+      <ShortlistDrawer
+        open={shortlistOpen}
+        savedIds={savedIds}
+        onToggleSave={handleToggleSave}
+        onLoadPreset={handleLoadPreset}
+        onClearAll={handleClearAllSaved}
+        onCopyChecklist={handleCopyChecklist}
+        onNotify={showToast}
+        onClose={() => setShortlistOpen(false)}
+        returnFocusRef={shortlistBtnRef}
       />
 
-      {/* Interactive Modals */}
       <SiteDetailModal
-        site={selectedSite}
-        isPinned={selectedSite ? pinnedIds.includes(selectedSite.id) : false}
-        onTogglePin={handleTogglePin}
-        onClose={() => setSelectedSite(null)}
+        site={inspectedSite}
+        isSaved={inspectedSite ? savedIds.includes(inspectedSite.id) : false}
+        onToggleSave={handleToggleSave}
+        onCopyUrl={handleCopyUrl}
+        onClose={() => setInspectedSite(null)}
       />
 
-      <StackModal
-        open={stackModalOpen}
-        pinnedIds={pinnedIds}
-        onTogglePin={handleTogglePin}
-        onClearPins={() => setPinnedIds([])}
-        onClose={() => setStackModalOpen(false)}
-      />
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

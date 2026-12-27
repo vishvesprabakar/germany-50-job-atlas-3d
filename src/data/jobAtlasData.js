@@ -1,304 +1,253 @@
 export const DOCUMENT_META = {
   title: '50 job websites for Germany',
-  heroHeadline: 'Stop Searching Fifty. Pick Five.',
-  heroValueProp:
-    'A spatial field guide to Germany’s 50 essential job portals—built to help you pick 3 to 5 high-signal boards and search in both German and English.',
-  introLine:
-    'Start with the big job boards, then add the ones for your field. Search with your German job title and with the English one.',
   verifiedDate: '10 December 2026',
   fallbackNote:
     'For quality, HR and project management jobs, use the big job boards with your German job title.',
 };
 
-export function downloadPortalsCsv(sites = JOB_WEBSITES, filename = 'germany-50-job-websites.csv') {
-  const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-  const rows = [
-    ['#', 'Category', 'Website', 'Domain', 'URL', 'What it is good for'],
-    ...sites.map((s) => [
-      s.id,
-      CATEGORY_MAP[s.categoryId]?.title || s.categoryId,
-      s.name,
-      s.domain,
-      s.url,
-      s.description,
-    ]),
-  ];
-  const csv = rows.map((r) => r.map(escapeCsv).join(',')).join('\r\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+// Sanitize CSV cells against spreadsheet formula injection and quote properly.
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
-export const PLAYBOOK_RULES = [
+export function downloadPortalsCsv(
+  sites = JOB_WEBSITES,
+  filename = 'germany-50-job-websites.csv'
+) {
+  if (!sites.length) return false;
+  try {
+    const rows = [
+      ['#', 'Category', 'Website', 'Domain', 'URL', 'What it is good for'],
+      ...sites.map((s) => [
+        s.id,
+        CATEGORY_MAP[s.categoryId]?.title || s.categoryId,
+        s.name,
+        s.domain,
+        s.url,
+        s.description,
+      ]),
+    ];
+    const csv = rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const USAGE_RULES = [
   {
-    index: '01',
-    title: "Don't use all 50.",
-    detail: 'Pick 3 to 5: two or three big boards, and one or two for your field.',
-    metric: '3–5',
-    metricLabel: 'Target Boards',
+    number: '01',
+    title: "Don't use all 50",
+    detail: 'Pick 3 to 5: two or three general boards, and one or two for your field.',
   },
   {
-    index: '02',
-    title: 'Set a job alert on each.',
-    detail: 'Use your German job title paired with Deutschland or your target city.',
-    metric: 'DE + EN',
-    metricLabel: 'Dual Alerts',
+    number: '02',
+    title: 'Set a job alert on each',
+    detail: 'Use your German job title together with Deutschland or your target city.',
   },
   {
-    index: '03',
-    title: 'Read every ad to the end.',
+    number: '03',
+    title: 'Read every ad to the end',
     detail: 'Many ads written in English still ask for German near the bottom.',
-    metric: '100%',
-    metricLabel: 'Full Read',
   },
 ];
 
-// Dual-language role search examples
 export const ROLE_LANGUAGE_EXAMPLES = [
   {
     en: 'Supply Chain Planner',
     de: 'Disponent / Einkäufer',
-    hint: 'Source: Logistics & Purchasing note',
-    target: 'logistik-jobs.de & Big Boards',
+    where: 'logistik-jobs.de & general boards',
   },
   {
     en: 'Quality Manager',
     de: 'Qualitätsmanager',
-    hint: 'Source: No website for your field?',
-    target: 'Use the big job boards',
+    where: 'General boards (no dedicated site)',
   },
   {
     en: 'HR Specialist',
     de: 'Personalreferent',
-    hint: 'Source: No website for your field?',
-    target: 'Use the big job boards',
+    where: 'General boards (no dedicated site)',
   },
   {
     en: 'Project Manager',
     de: 'Projektmanager',
-    hint: 'Source: No website for your field?',
-    target: 'Use the big job boards',
+    where: 'General boards (no dedicated site)',
   },
 ];
 
 export const ENGINEERING_PROVIDERS_NOTE =
   'FERCHAU, Brunel, Akkodis, Bertrandt, IAV and EDAG are engineering service providers. Carmakers, suppliers and machine builders hire them for development projects, so they hire engineers all year round.';
 
+// Practical 1-click starter shortlists combining 2–3 core boards + 1–2 niche boards
+export const STARTER_PRESETS = [
+  {
+    id: 'general',
+    label: 'General start',
+    summary: 'StepStone, Indeed, LinkedIn + Make it in Germany',
+    siteIds: [1, 2, 3, 6],
+  },
+  {
+    id: 'english-it',
+    label: 'IT & English / visa',
+    summary: 'StepStone, LinkedIn + Arbeitnow, GermanTechJobs',
+    siteIds: [1, 3, 17, 23],
+  },
+  {
+    id: 'engineering',
+    label: 'Engineering',
+    summary: 'StepStone, LinkedIn + jobvector, FERCHAU, Brunel',
+    siteIds: [1, 3, 30, 32, 33],
+  },
+  {
+    id: 'supply-chain',
+    label: 'Supply chain',
+    summary: 'StepStone, Yourfirm + supply-chain-jobs.de, logistik-jobs.de',
+    siteIds: [1, 12, 38, 39],
+  },
+  {
+    id: 'finance',
+    label: 'Finance',
+    summary: 'StepStone, LinkedIn + eFinancialCareers, Robert Half',
+    siteIds: [1, 3, 40, 41],
+  },
+  {
+    id: 'graduates',
+    label: 'Graduates',
+    summary: 'StepStone, Indeed + Absolventa, UNICUM',
+    siteIds: [1, 2, 46, 47],
+  },
+];
+
 export const CATEGORIES = [
   {
     id: 'big-boards',
-    title: 'The big job boards, for every field',
-    shortTitle: 'Big Job Boards',
-    chapterId: 2,
-    count: 12,
+    title: 'Big job boards, for every field',
+    shortTitle: 'Big job boards',
     group: 'core',
-    accent: '#38a173',
+    color: '#164230',
   },
   {
     id: 'search-engines',
     title: 'Job search engines: one search, many boards',
-    shortTitle: 'Search Engines',
-    chapterId: 2,
-    count: 4,
+    shortTitle: 'Search engines',
     group: 'core',
-    accent: '#d8b878',
+    color: '#3A6B56',
   },
   {
     id: 'english-startups',
     title: 'English-speaking jobs, relocation and startups',
-    shortTitle: 'English & Startups',
-    chapterId: 3,
-    count: 5,
+    shortTitle: 'English & startups',
     group: 'niche',
-    accent: '#d8b878',
+    color: '#9A6B26',
   },
   {
     id: 'it-software',
     title: 'IT and software',
-    shortTitle: 'IT & Software',
-    chapterId: 3,
-    count: 8,
+    shortTitle: 'IT & software',
     group: 'niche',
-    accent: '#2dd4bf',
+    color: '#1F6D73',
   },
   {
     id: 'engineering',
     title: 'Engineering: mechanical, automotive and electrical',
     shortTitle: 'Engineering',
-    chapterId: 4,
-    count: 8,
     group: 'niche',
-    accent: '#f59e0b',
+    color: '#8C4A27',
   },
   {
     id: 'supply-chain',
     title: 'Supply chain, logistics and purchasing',
-    shortTitle: 'Supply Chain',
-    chapterId: 4,
-    count: 2,
+    shortTitle: 'Supply chain',
     group: 'niche',
-    accent: '#d8b878',
+    color: '#6C5E2D',
   },
   {
     id: 'finance',
     title: 'Finance and controlling',
     shortTitle: 'Finance',
-    chapterId: 5,
-    count: 2,
     group: 'niche',
-    accent: '#38a173',
+    color: '#2B4C6F',
   },
   {
     id: 'sales-marketing',
     title: 'Sales and marketing',
-    shortTitle: 'Sales & Marketing',
-    chapterId: 5,
-    count: 2,
+    shortTitle: 'Sales & marketing',
     group: 'niche',
-    accent: '#d8b878',
+    color: '#7A3E53',
   },
   {
     id: 'research',
     title: 'Research and science',
-    shortTitle: 'Research & Science',
-    chapterId: 5,
-    count: 2,
+    shortTitle: 'Research & science',
     group: 'niche',
-    accent: '#67e8f9',
+    color: '#3E5C6E',
   },
   {
     id: 'graduates',
     title: 'Graduates and freshers',
     shortTitle: 'Graduates',
-    chapterId: 5,
-    count: 2,
     group: 'niche',
-    accent: '#4ade80',
+    color: '#4B6B3B',
   },
   {
     id: 'senior-recruiters',
     title: 'Senior roles and recruiters',
-    shortTitle: 'Senior & Recruiters',
-    chapterId: 5,
-    count: 3,
+    shortTitle: 'Senior & recruiters',
     group: 'niche',
-    accent: '#e2c484',
+    color: '#4D465E',
   },
 ];
 
-export const CHAPTERS = [
-  {
-    id: 0,
-    index: '00 / 05',
-    navLabel: 'Atlas',
-    eyebrow: 'GERMANY CAREER DIRECTORY · 50 PORTALS',
-    title: 'Stop Searching Fifty. Pick Five.',
-    subtitle:
-      'A spatial field guide to Germany’s 50 essential job portals—built to help you choose 3 to 5 high-signal boards and land interviews without wasting hours.',
-    align: 'left',
-    categories: [],
-    metrics: [
-      { value: '50', label: 'Verified Portals' },
-      { value: '11', label: 'Field Categories' },
-      { value: '3–5', label: 'Ideal Stack' },
-    ],
-  },
-  {
-    id: 1,
-    index: '01 / 05',
-    navLabel: 'Playbook',
-    eyebrow: 'HOW TO USE THIS LIST',
-    title: 'Precision Beats Volume.',
-    subtitle:
-      'Start with the big job boards, then add the ones for your field. Search with your German job title and with the English one.',
-    align: 'right',
-    categories: [],
-    metrics: [
-      { value: '2–3', label: 'Core Boards' },
-      { value: '1–2', label: 'Field Boards' },
-      { value: 'DE+EN', label: 'Search Titles' },
-    ],
-  },
-  {
-    id: 2,
-    index: '02 / 05',
-    navLabel: 'Foundation',
-    eyebrow: 'BIG BOARDS & META-SEARCH · 16 PORTALS',
-    title: 'The Foundation Layer.',
-    subtitle:
-      'Twelve national boards cover every profession—from global giants to Germany’s Mittelstand—while four aggregators sweep dozens of sources in one query.',
-    align: 'left',
-    categories: ['big-boards', 'search-engines'],
-    metrics: [
-      { value: '12', label: 'Big Job Boards' },
-      { value: '04', label: 'Search Engines' },
-      { value: '32%', label: 'Of Entire Atlas' },
-    ],
-  },
-  {
-    id: 3,
-    index: '03 / 05',
-    navLabel: 'Digital',
-    eyebrow: 'ENGLISH, RELOCATION & IT · 13 PORTALS',
-    title: 'Relocation & Digital Velocity.',
-    subtitle:
-      'English-first startup hubs, visa-sponsorship filters, transparent salary bands, chat-based applications, and cover-letter-free workflows.',
-    align: 'right',
-    categories: ['english-startups', 'it-software'],
-    metrics: [
-      { value: '05', label: 'English & Startups' },
-      { value: '08', label: 'IT & Software' },
-      { value: '26%', label: 'Of Entire Atlas' },
-    ],
-  },
-  {
-    id: 4,
-    index: '04 / 05',
-    navLabel: 'Industry',
-    eyebrow: 'ENGINEERING & SUPPLY CHAIN · 10 PORTALS',
-    title: 'Germany’s Industrial Engine.',
-    subtitle:
-      'Mechanical, automotive, and electrical engineering portals—anchored by six year-round service providers—paired with dedicated supply chain and logistics boards.',
-    align: 'left',
-    categories: ['engineering', 'supply-chain'],
-    metrics: [
-      { value: '06', label: 'Service Providers' },
-      { value: '02', label: 'Core Eng. Boards' },
-      { value: '02', label: 'Supply Chain' },
-    ],
-  },
-  {
-    id: 5,
-    index: '05 / 05',
-    navLabel: 'Orbits',
-    eyebrow: 'SPECIALIST ORBITS · 11 PORTALS',
-    title: 'Focused Paths & Your Final Five.',
-    subtitle:
-      'Dedicated portals for finance, sales, science, graduates, and executive leadership—plus fallback guidance when your role has no standalone board.',
-    align: 'center',
-    categories: [
-      'finance',
-      'sales-marketing',
-      'research',
-      'graduates',
-      'senior-recruiters',
-    ],
-    metrics: [
-      { value: '05', label: 'Specialist Orbits' },
-      { value: '11', label: 'Niche Portals' },
-      { value: '10 DEC', label: '2026 Verified' },
-    ],
-  },
+export const TAG_LABELS = {
+  'start-here': 'Start here',
+  'big-board': 'General board',
+  aggregator: 'Search engine',
+  government: 'Official portal',
+  mittelstand: 'Mittelstand',
+  europe: 'Europe-wide',
+  english: 'English-friendly',
+  visa: 'Visa / relocation',
+  startup: 'Startups',
+  salary: 'Salary data',
+  reviews: 'Company reviews',
+  it: 'IT & tech',
+  'fast-apply': 'Fast apply',
+  engineering: 'Engineering',
+  'service-provider': 'Service provider',
+  logistics: 'Logistics',
+  finance: 'Finance',
+  sales: 'Sales',
+  marketing: 'Marketing',
+  research: 'Research',
+  graduate: 'Graduates',
+  senior: 'Senior roles',
+  recruiter: 'Recruiter',
+};
+
+export const FILTER_TAGS = [
+  { id: 'english', label: 'English-friendly' },
+  { id: 'visa', label: 'Visa / relocation' },
+  { id: 'salary', label: 'Salary data' },
+  { id: 'reviews', label: 'Company reviews' },
+  { id: 'fast-apply', label: 'Fast apply' },
+  { id: 'service-provider', label: 'Service providers' },
+  { id: 'recruiter', label: 'Recruiters' },
+  { id: 'government', label: 'Official portals' },
 ];
 
 export const JOB_WEBSITES = [
-  // ── 1. The big job boards, for every field (12) ──
+  // ── Big job boards, for every field (12) ──
   {
     id: 1,
     name: 'StepStone',
@@ -306,7 +255,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.stepstone.de',
     description: "One of Germany's biggest job boards for professionals. Start here.",
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'start-here'],
   },
@@ -317,7 +265,6 @@ export const JOB_WEBSITES = [
     url: 'https://de.indeed.com',
     description: 'A huge number of listings, collected from company websites and other boards.',
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'aggregator'],
   },
@@ -328,7 +275,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.linkedin.com/jobs',
     description: 'Search with Germany as the location. Recruiters also find you here.',
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'recruiter'],
   },
@@ -340,7 +286,6 @@ export const JOB_WEBSITES = [
     description:
       'The LinkedIn of the German-speaking world. Recruiters in Germany search profiles here, so keep yours up to date.',
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'recruiter'],
   },
@@ -351,7 +296,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.arbeitsagentur.de/jobsuche/',
     description: "Germany's official job board, run by the Federal Employment Agency.",
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'government'],
   },
@@ -363,7 +307,6 @@ export const JOB_WEBSITES = [
     description:
       "The government's portal for skilled workers from abroad. The employers here chose to show their jobs to international applicants.",
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'government', 'english'],
   },
@@ -374,7 +317,6 @@ export const JOB_WEBSITES = [
     url: 'https://eures.europa.eu',
     description: "The EU's job portal, with jobs in Germany and the rest of Europe.",
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'government', 'europe'],
   },
@@ -385,7 +327,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.glassdoor.de',
     description: 'Jobs with salaries and employee reviews. Check the salary before you apply.',
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'salary', 'reviews'],
   },
@@ -397,7 +338,6 @@ export const JOB_WEBSITES = [
     description:
       'The biggest employer review site in the German-speaking countries, with jobs. Check a company before your interview.',
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'reviews'],
   },
@@ -408,7 +348,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.jobware.de',
     description: 'Jobs for specialists and managers.',
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'senior'],
   },
@@ -419,7 +358,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.stellenanzeigen.de',
     description: 'A long-standing German job board, with jobs in every field.',
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board'],
   },
@@ -431,12 +369,11 @@ export const JOB_WEBSITES = [
     description:
       'Jobs at medium-sized German companies, the Mittelstand: strong employers you may never have heard of.',
     categoryId: 'big-boards',
-    chapterId: 2,
     isCore: true,
     tags: ['big-board', 'mittelstand'],
   },
 
-  // ── 2. Job search engines: one search, many boards (4) ──
+  // ── Job search engines (4) ──
   {
     id: 13,
     name: 'Jooble',
@@ -444,7 +381,6 @@ export const JOB_WEBSITES = [
     url: 'https://de.jooble.org',
     description: 'Collects jobs from many boards and company websites.',
     categoryId: 'search-engines',
-    chapterId: 2,
     isCore: true,
     tags: ['aggregator'],
   },
@@ -455,7 +391,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.kimeta.de',
     description: 'A German job search engine with jobs from many sources.',
     categoryId: 'search-engines',
-    chapterId: 2,
     isCore: true,
     tags: ['aggregator'],
   },
@@ -466,7 +401,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.careerjet.de',
     description: 'Searches many job sites at once.',
     categoryId: 'search-engines',
-    chapterId: 2,
     isCore: true,
     tags: ['aggregator'],
   },
@@ -477,12 +411,11 @@ export const JOB_WEBSITES = [
     url: 'https://www.adzuna.de',
     description: 'A job search engine that also shows salary data.',
     categoryId: 'search-engines',
-    chapterId: 2,
     isCore: true,
     tags: ['aggregator', 'salary'],
   },
 
-  // ── 3. English-speaking jobs, relocation and startups (5) ──
+  // ── English-speaking jobs, relocation and startups (5) ──
   {
     id: 17,
     name: 'Arbeitnow',
@@ -490,7 +423,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.arbeitnow.com',
     description: 'Filters for English-speaking jobs and for visa sponsorship.',
     categoryId: 'english-startups',
-    chapterId: 3,
     isCore: false,
     tags: ['english', 'visa'],
   },
@@ -501,7 +433,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.englishjobs.de',
     description: 'Jobs in Germany where no German is required.',
     categoryId: 'english-startups',
-    chapterId: 3,
     isCore: false,
     tags: ['english'],
   },
@@ -512,7 +443,6 @@ export const JOB_WEBSITES = [
     url: 'https://relocate.me/international-jobs',
     description: 'Tech jobs abroad with relocation support.',
     categoryId: 'english-startups',
-    chapterId: 3,
     isCore: false,
     tags: ['english', 'visa', 'it'],
   },
@@ -523,7 +453,6 @@ export const JOB_WEBSITES = [
     url: 'https://berlinstartupjobs.com',
     description: 'Startup jobs in Berlin, mostly in English. Check the end of each ad for German.',
     categoryId: 'english-startups',
-    chapterId: 3,
     isCore: false,
     tags: ['english', 'startup'],
   },
@@ -534,12 +463,11 @@ export const JOB_WEBSITES = [
     url: 'https://www.munich-startup.de/en/jobs',
     description: 'Startup jobs in Munich.',
     categoryId: 'english-startups',
-    chapterId: 3,
     isCore: false,
     tags: ['startup'],
   },
 
-  // ── 4. IT and software (8) ──
+  // ── IT and software (8) ──
   {
     id: 22,
     name: 'WeAreDevelopers',
@@ -547,7 +475,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.wearedevelopers.com/jobs',
     description: 'A big tech job board for Germany and Europe.',
     categoryId: 'it-software',
-    chapterId: 3,
     isCore: false,
     tags: ['it', 'europe'],
   },
@@ -558,7 +485,6 @@ export const JOB_WEBSITES = [
     url: 'https://germantechjobs.de',
     description: 'IT jobs in Germany, each with a salary range.',
     categoryId: 'it-software',
-    chapterId: 3,
     isCore: false,
     tags: ['it', 'salary'],
   },
@@ -569,7 +495,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.get-in-it.de',
     description: 'IT jobs, including many for beginners and graduates.',
     categoryId: 'it-software',
-    chapterId: 3,
     isCore: false,
     tags: ['it', 'graduate'],
   },
@@ -580,7 +505,6 @@ export const JOB_WEBSITES = [
     url: 'https://jobs.heise.de',
     description: "The IT job board of heise, Germany's big IT publisher.",
     categoryId: 'it-software',
-    chapterId: 3,
     isCore: false,
     tags: ['it'],
   },
@@ -591,7 +515,6 @@ export const JOB_WEBSITES = [
     url: 'https://jobs.t3n.de',
     description: 'Jobs in tech, digital and online marketing.',
     categoryId: 'it-software',
-    chapterId: 3,
     isCore: false,
     tags: ['it', 'marketing'],
   },
@@ -602,7 +525,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.instaffo.com',
     description: 'IT and digital jobs. You apply by chat in a few minutes.',
     categoryId: 'it-software',
-    chapterId: 3,
     isCore: false,
     tags: ['it', 'fast-apply'],
   },
@@ -613,7 +535,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.workwise.io',
     description: 'Jobs you can apply for without a cover letter.',
     categoryId: 'it-software',
-    chapterId: 3,
     isCore: false,
     tags: ['it', 'fast-apply'],
   },
@@ -624,12 +545,11 @@ export const JOB_WEBSITES = [
     url: 'https://www.eurotechjobs.com',
     description: 'Tech jobs across Europe, including Germany.',
     categoryId: 'it-software',
-    chapterId: 3,
     isCore: false,
     tags: ['it', 'europe'],
   },
 
-  // ── 5. Engineering: mechanical, automotive and electrical (8) ──
+  // ── Engineering: mechanical, automotive and electrical (8) ──
   {
     id: 30,
     name: 'jobvector',
@@ -637,7 +557,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.jobvector.de',
     description: 'Jobs in engineering, IT, science and medicine.',
     categoryId: 'engineering',
-    chapterId: 4,
     isCore: false,
     tags: ['engineering', 'it'],
   },
@@ -648,7 +567,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.euroengineerjobs.com',
     description: 'Engineering jobs across Europe.',
     categoryId: 'engineering',
-    chapterId: 4,
     isCore: false,
     tags: ['engineering', 'europe'],
   },
@@ -659,7 +577,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.ferchau.com/de/de',
     description: 'Engineering and IT service provider with offices all over Germany.',
     categoryId: 'engineering',
-    chapterId: 4,
     isCore: false,
     tags: ['engineering', 'service-provider'],
   },
@@ -670,7 +587,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.brunel.net/de-de',
     description: 'Engineering and IT specialists for projects at big companies.',
     categoryId: 'engineering',
-    chapterId: 4,
     isCore: false,
     tags: ['engineering', 'service-provider'],
   },
@@ -681,7 +597,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.akkodis.com',
     description: 'Engineering and IT consulting, formerly AKKA and Modis.',
     categoryId: 'engineering',
-    chapterId: 4,
     isCore: false,
     tags: ['engineering', 'service-provider'],
   },
@@ -692,7 +607,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.bertrandt.com',
     description: 'Engineering services, mainly for the car and aircraft industries.',
     categoryId: 'engineering',
-    chapterId: 4,
     isCore: false,
     tags: ['engineering', 'service-provider'],
   },
@@ -703,7 +617,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.iav.com',
     description: 'Engineering for the car industry.',
     categoryId: 'engineering',
-    chapterId: 4,
     isCore: false,
     tags: ['engineering', 'service-provider'],
   },
@@ -714,12 +627,11 @@ export const JOB_WEBSITES = [
     url: 'https://www.edag.com',
     description: 'Engineering for vehicles and production plants.',
     categoryId: 'engineering',
-    chapterId: 4,
     isCore: false,
     tags: ['engineering', 'service-provider'],
   },
 
-  // ── 6. Supply chain, logistics and purchasing (2) ──
+  // ── Supply chain, logistics and purchasing (2) ──
   {
     id: 38,
     name: 'supply-chain-jobs.de',
@@ -727,7 +639,6 @@ export const JOB_WEBSITES = [
     url: 'https://supply-chain-jobs.de',
     description: 'Jobs in supply chain management.',
     categoryId: 'supply-chain',
-    chapterId: 4,
     isCore: false,
     tags: ['logistics'],
   },
@@ -739,12 +650,11 @@ export const JOB_WEBSITES = [
     description:
       'Logistics jobs. Search for office roles such as Disponent, Einkäufer or Supply Chain Planner.',
     categoryId: 'supply-chain',
-    chapterId: 4,
     isCore: false,
     tags: ['logistics'],
   },
 
-  // ── 7. Finance and controlling (2) ──
+  // ── Finance and controlling (2) ──
   {
     id: 40,
     name: 'eFinancialCareers',
@@ -752,7 +662,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.efinancialcareers.de',
     description: 'Jobs in finance, banking and fintech.',
     categoryId: 'finance',
-    chapterId: 5,
     isCore: false,
     tags: ['finance'],
   },
@@ -763,12 +672,11 @@ export const JOB_WEBSITES = [
     url: 'https://www.roberthalf.com/de/de',
     description: 'Recruiter for finance, accounting and IT jobs.',
     categoryId: 'finance',
-    chapterId: 5,
     isCore: false,
     tags: ['finance', 'recruiter', 'it'],
   },
 
-  // ── 8. Sales and marketing (2) ──
+  // ── Sales and marketing (2) ──
   {
     id: 42,
     name: 'salesjob.de',
@@ -776,7 +684,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.salesjob.de',
     description: 'Jobs in sales.',
     categoryId: 'sales-marketing',
-    chapterId: 5,
     isCore: false,
     tags: ['sales'],
   },
@@ -787,12 +694,11 @@ export const JOB_WEBSITES = [
     url: 'https://horizont.jobs',
     description: 'Jobs in marketing, media and advertising.',
     categoryId: 'sales-marketing',
-    chapterId: 5,
     isCore: false,
     tags: ['marketing'],
   },
 
-  // ── 9. Research and science (2) ──
+  // ── Research and science (2) ──
   {
     id: 44,
     name: 'academics',
@@ -800,7 +706,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.academics.de',
     description: 'Jobs in science, research and universities.',
     categoryId: 'research',
-    chapterId: 5,
     isCore: false,
     tags: ['research'],
   },
@@ -811,12 +716,11 @@ export const JOB_WEBSITES = [
     url: 'https://euraxess.ec.europa.eu',
     description: 'Research jobs and funding across Europe.',
     categoryId: 'research',
-    chapterId: 5,
     isCore: false,
     tags: ['research', 'europe'],
   },
 
-  // ── 10. Graduates and freshers (2) ──
+  // ── Graduates and freshers (2) ──
   {
     id: 46,
     name: 'Absolventa',
@@ -824,7 +728,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.absolventa.de',
     description: 'First jobs, graduate jobs and trainee programs.',
     categoryId: 'graduates',
-    chapterId: 5,
     isCore: false,
     tags: ['graduate'],
   },
@@ -835,12 +738,11 @@ export const JOB_WEBSITES = [
     url: 'https://karriere.unicum.de',
     description: 'Jobs for graduates and young professionals.',
     categoryId: 'graduates',
-    chapterId: 5,
     isCore: false,
     tags: ['graduate'],
   },
 
-  // ── 11. Senior roles and recruiters (3) ──
+  // ── Senior roles and recruiters (3) ──
   {
     id: 48,
     name: 'Experteer',
@@ -848,7 +750,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.experteer.de',
     description: 'Senior and management jobs, and headhunters.',
     categoryId: 'senior-recruiters',
-    chapterId: 5,
     isCore: false,
     tags: ['senior', 'recruiter'],
   },
@@ -859,7 +760,6 @@ export const JOB_WEBSITES = [
     url: 'https://www.hays.de',
     description: 'Recruiter for specialists in IT, engineering, finance and more.',
     categoryId: 'senior-recruiters',
-    chapterId: 5,
     isCore: false,
     tags: ['senior', 'recruiter', 'it', 'engineering', 'finance'],
   },
@@ -870,28 +770,11 @@ export const JOB_WEBSITES = [
     url: 'https://www.michaelpage.de',
     description: 'Recruiter for specialists and managers.',
     categoryId: 'senior-recruiters',
-    chapterId: 5,
     isCore: false,
     tags: ['senior', 'recruiter'],
   },
 ];
 
-export const FILTER_TAGS = [
-  { id: 'all', label: 'All 50' },
-  { id: 'big-board', label: 'Big Boards' },
-  { id: 'aggregator', label: 'Search Engines' },
-  { id: 'english', label: 'English-Friendly' },
-  { id: 'visa', label: 'Visa / Relocation' },
-  { id: 'salary', label: 'Salary Data' },
-  { id: 'reviews', label: 'Reviews' },
-  { id: 'it', label: 'IT & Tech' },
-  { id: 'engineering', label: 'Engineering' },
-  { id: 'service-provider', label: 'Service Providers' },
-  { id: 'fast-apply', label: 'Fast Apply' },
-  { id: 'recruiter', label: 'Recruiters' },
-  { id: 'graduate', label: 'Graduates' },
-  { id: 'senior', label: 'Senior' },
-];
-
 export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 export const WEBSITE_MAP = Object.fromEntries(JOB_WEBSITES.map((s) => [s.id, s]));
+export const VALID_SITE_IDS = new Set(JOB_WEBSITES.map((s) => s.id));

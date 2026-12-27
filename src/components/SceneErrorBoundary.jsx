@@ -1,5 +1,4 @@
 import { Component } from 'react';
-import { Layers } from 'lucide-react';
 
 export class SceneErrorBoundary extends Component {
   constructor(props) {
@@ -14,15 +13,21 @@ export class SceneErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="fixed inset-0 flex items-center justify-center bg-gradient-to-b from-[#06110d] via-obsidian to-[#08130e]">
-          <div className="glass-panel mx-4 max-w-md rounded-2xl p-6 text-center">
-            <Layers className="mx-auto mb-3 h-7 w-7 text-brass" />
-            <p className="font-display text-2xl text-alabaster">
-              Spatial view unavailable
+        <div className="flex min-h-[420px] items-center justify-center rounded-lg border border-rule bg-surfaceAlt p-8 text-center">
+          <div className="max-w-sm">
+            <p className="font-serif text-2xl text-ink">3D Map unavailable</p>
+            <p className="mt-2 text-sm text-inkSecondary">
+              WebGL could not start on this device. All 50 job websites remain available in List view.
             </p>
-            <p className="mt-2 text-sm text-sageMuted">
-              WebGL could not initialize on this device. All 50 German job websites remain fully accessible below.
-            </p>
+            {this.props.onSwitchToList && (
+              <button
+                type="button"
+                onClick={this.props.onSwitchToList}
+                className="mt-4 inline-flex items-center rounded-md bg-forest px-4 py-2 text-sm font-medium text-paper hover:bg-forestHover"
+              >
+                Switch to List view
+              </button>
+            )}
           </div>
         </div>
       );
