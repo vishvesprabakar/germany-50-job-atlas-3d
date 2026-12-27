@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ArrowUpRight, Bookmark, Check, Copy, X } from 'lucide-react';
 import { CATEGORY_MAP, TAG_LABELS } from '../data/jobAtlasData.js';
+import { SiteLogo } from './SiteLogo.jsx';
 
 export function SiteDetailModal({
   site,
@@ -55,23 +56,28 @@ export function SiteDetailModal({
           <X className="h-4 w-4" />
         </button>
 
-        <div className="flex items-center gap-2 text-xs font-medium text-inkMuted">
-          <span
-            aria-hidden="true"
-            className="h-2 w-2 rounded-full"
-            style={{ backgroundColor: category?.color || '#164230' }}
-          />
-          <span>{category?.title}</span>
+        <div className="flex items-start gap-3.5 pr-8">
+          <SiteLogo site={site} size="lg" className="mt-0.5" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-medium text-inkMuted">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: category?.color || '#164230' }}
+              />
+              <span className="truncate">{category?.title}</span>
+            </div>
+
+            <h3
+              id="site-detail-title"
+              className="mt-1 font-serif text-3xl font-medium leading-tight text-ink"
+            >
+              {site.name}
+            </h3>
+
+            <p className="mt-0.5 font-mono text-xs text-inkMuted">{site.domain}</p>
+          </div>
         </div>
-
-        <h3
-          id="site-detail-title"
-          className="mt-2 pr-8 font-serif text-3xl font-medium text-ink"
-        >
-          {site.name}
-        </h3>
-
-        <p className="mt-1 font-mono text-xs text-inkMuted">{site.domain}</p>
 
         <p className="mt-4 text-[15px] leading-relaxed text-inkSecondary">
           {site.description}

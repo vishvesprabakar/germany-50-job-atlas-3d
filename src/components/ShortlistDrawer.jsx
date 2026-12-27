@@ -15,6 +15,7 @@ import {
   JOB_WEBSITES,
   STARTER_PRESETS,
 } from '../data/jobAtlasData.js';
+import { SiteLogo } from './SiteLogo.jsx';
 
 export function ShortlistDrawer({
   open,
@@ -188,18 +189,21 @@ export function ShortlistDrawer({
               <ul className="divide-y divide-rule border-y border-rule">
                 {savedSites.map((site) => (
                   <li key={site.id} className="flex items-start justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <a
-                        href={site.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-sm font-semibold text-ink hover:text-forest hover:underline"
-                      >
-                        <span className="truncate">{site.name}</span>
-                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-inkMuted" />
-                      </a>
-                      <div className="font-mono text-xs text-inkMuted">
-                        {CATEGORY_MAP[site.categoryId]?.shortTitle} · {site.domain}
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <SiteLogo site={site} size="sm" className="mt-0.5" />
+                      <div className="min-w-0">
+                        <a
+                          href={site.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-sm font-semibold text-ink hover:text-forest hover:underline"
+                        >
+                          <span className="truncate">{site.name}</span>
+                          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-inkMuted" />
+                        </a>
+                        <div className="truncate font-mono text-xs text-inkMuted">
+                          {CATEGORY_MAP[site.categoryId]?.shortTitle} · {site.domain}
+                        </div>
                       </div>
                     </div>
                     <button

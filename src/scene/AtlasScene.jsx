@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Html, Line, OrbitControls } from '@react-three/drei';
 import { RotateCcw } from 'lucide-react';
-import { CATEGORIES, CATEGORY_MAP, JOB_WEBSITES } from '../data/jobAtlasData.js';
+import { CATEGORIES, JOB_WEBSITES } from '../data/jobAtlasData.js';
+import { SiteLogo } from '../components/SiteLogo.jsx';
 import { CATEGORY_CENTERS, SITE_POSITIONS } from './layoutCoords.js';
 import { SiteNodes } from './SiteNodes.jsx';
 
@@ -179,19 +180,17 @@ export default function AtlasScene({
       </div>
 
       {/* Bottom hover readout */}
-      <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-rule bg-paper px-4 py-2 text-xs">
+      <div className="flex min-h-[48px] flex-wrap items-center justify-between gap-2 border-t border-rule bg-paper px-4 py-2 text-xs">
         {hoveredSite ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: CATEGORY_MAP[hoveredSite.categoryId]?.color || '#164230' }}
-            />
-            <span className="font-semibold text-ink">{hoveredSite.name}</span>
-            <span className="font-mono text-inkMuted">{hoveredSite.domain}</span>
-            <span className="hidden text-inkSecondary sm:inline">
-              — {hoveredSite.description}
-            </span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <SiteLogo site={hoveredSite} size="sm" />
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-semibold text-ink">{hoveredSite.name}</span>
+              <span className="font-mono text-inkMuted">{hoveredSite.domain}</span>
+              <span className="hidden text-inkSecondary sm:inline">
+                — {hoveredSite.description}
+              </span>
+            </div>
           </div>
         ) : (
           <span className="text-inkMuted">

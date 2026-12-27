@@ -5,6 +5,7 @@ import {
   ENGINEERING_PROVIDERS_NOTE,
   TAG_LABELS,
 } from '../data/jobAtlasData.js';
+import { SiteLogo } from './SiteLogo.jsx';
 
 // Display only the most helpful distinguishing inline tags (max 2 per row)
 const DISPLAY_TAG_PRIORITY = [
@@ -108,43 +109,47 @@ export function DirectoryList({
                     isSaved ? 'bg-forestTint/55 -mx-3 px-3 rounded-md' : 'hover:bg-surfaceAlt/50 -mx-3 px-3 rounded-md'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <a
-                        href={site.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[15px] font-semibold text-ink underline-offset-4 hover:text-forest hover:underline"
-                      >
-                        <span>{site.name}</span>
-                        <ArrowUpRight
-                          className="h-3.5 w-3.5 shrink-0 text-inkMuted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-forest"
-                          aria-hidden="true"
-                        />
-                      </a>
-                      <span className="font-mono text-xs text-inkMuted">{site.domain}</span>
-                    </div>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <SiteLogo site={site} size="md" className="mt-0.5" />
 
-                    <p className="mt-1 max-w-2xl text-sm leading-relaxed text-inkSecondary">
-                      {site.description}
-                    </p>
-
-                    {tags.length > 0 && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        {tags.map((tagId) => (
-                          <span
-                            key={tagId}
-                            className="text-xs font-medium text-forest"
-                          >
-                            {TAG_LABELS[tagId] || tagId}
-                          </span>
-                        ))}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                        <a
+                          href={site.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[15px] font-semibold text-ink underline-offset-4 hover:text-forest hover:underline"
+                        >
+                          <span>{site.name}</span>
+                          <ArrowUpRight
+                            className="h-3.5 w-3.5 shrink-0 text-inkMuted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-forest"
+                            aria-hidden="true"
+                          />
+                        </a>
+                        <span className="font-mono text-xs text-inkMuted">{site.domain}</span>
                       </div>
-                    )}
+
+                      <p className="mt-1 max-w-2xl text-sm leading-relaxed text-inkSecondary">
+                        {site.description}
+                      </p>
+
+                      {tags.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          {tags.map((tagId) => (
+                            <span
+                              key={tagId}
+                              className="text-xs font-medium text-forest"
+                            >
+                              {TAG_LABELS[tagId] || tagId}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Direct, obvious row actions */}
-                  <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+                  {/* Direct, obvious row actions (aligned with text edge on mobile) */}
+                  <div className="flex shrink-0 items-center gap-1.5 pl-12 sm:pl-0 sm:pt-0.5">
                     <button
                       type="button"
                       onClick={() => onInspectSite(site)}
